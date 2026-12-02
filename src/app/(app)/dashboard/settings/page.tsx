@@ -3,12 +3,14 @@
 import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { LocationField, type Coords } from "@/components/LocationField";
+import { ThemePicker } from "@/components/ThemePicker";
 import { Button, ErrorNote, Field, inputCls, textareaCls } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
 import type { Key } from "@/lib/dictionary";
 import { db } from "@/lib/firebase";
 import { CURRENCIES } from "@/lib/format";
 import { useT } from "@/lib/i18n";
+import { getTheme } from "@/lib/themes";
 import type { Restaurant } from "@/lib/types";
 
 function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
@@ -27,6 +29,7 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
       ? { lat: restaurant.lat, lng: restaurant.lng }
       : null,
   );
+  const [theme, setTheme] = useState(getTheme(restaurant.theme).id);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<Key | null>(null);
@@ -54,6 +57,7 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
         lng: coords ? coords.lng : deleteField(),
         phone: f.phone.trim(),
         currency: f.currency,
+        theme,
       });
       setSaved(true);
     } catch {
@@ -105,6 +109,14 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
           </select>
         </Field>
       </div>
+
+      <ThemePicker
+        value={theme}
+        onChange={(id) => {
+          setSaved(false);
+          setTheme(id as typeof theme);
+        }}
+      />
 
       {error && <ErrorNote>{t(error)}</ErrorNote>}
       <div className="flex items-center gap-4">

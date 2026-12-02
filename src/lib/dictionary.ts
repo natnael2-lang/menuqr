@@ -205,6 +205,18 @@ export const en = {
   resetNotConfigured:
     "Password reset isn't set up yet. Add FIREBASE_SERVICE_ACCOUNT to your server settings (see README).",
 
+  // menu colours
+  themeTitle: "Menu colours",
+  themeHelp:
+    "Pick the look of your public menu. Guests see these colours when they scan your QR code, and they are used on your printed QR card.",
+  theme_green: "Fresh green",
+  theme_sunny: "Sunny yellow",
+  theme_spice: "Spice orange",
+  theme_gold: "Dark gold",
+  theme_night: "Black and orange",
+  theme_berry: "Berry pink",
+  theme_ocean: "Ocean blue",
+
   // location
   useMyLocation: "Use my current location",
   gettingLocation: "Finding your location…",
@@ -240,6 +252,7 @@ export const en = {
   nearNeedsLocation: "Allow location access to sort by distance.",
 
   // public menu
+  viewDish: "View",
   menuSearch: "Search the menu",
   noResults: "No dishes match your search.",
   call: "Call",
@@ -447,6 +460,17 @@ export const am: Record<Key, string> = {
   resetNotConfigured:
     "የይለፍ ቃል መቀየር ገና አልተዘጋጀም። FIREBASE_SERVICE_ACCOUNT ወደ ሰርቨር ቅንብርዎ ያክሉ (README ይመልከቱ)።",
 
+  themeTitle: "የምናሌ ቀለሞች",
+  themeHelp:
+    "የሕዝብ ምናሌዎን ገጽታ ይምረጡ። ደንበኞች QR ኮድዎን ሲያስስኩ እነዚህን ቀለሞች ያያሉ፤ በሚታተመው የQR ካርድም ላይ ይውላሉ።",
+  theme_green: "ትኩስ አረንጓዴ",
+  theme_sunny: "ፀሐያማ ቢጫ",
+  theme_spice: "ቅመም ብርቱካናማ",
+  theme_gold: "ጥቁር ወርቅ",
+  theme_night: "ጥቁር እና ብርቱካናማ",
+  theme_berry: "ሮዝ ቤሪ",
+  theme_ocean: "ሰማያዊ ባሕር",
+
   useMyLocation: "አሁን ያለሁበትን ቦታ ተጠቀም",
   gettingLocation: "ቦታዎን በመፈለግ ላይ…",
   locationSaved: "ትክክለኛው ቦታ ተቀምጧል",
@@ -479,6 +503,7 @@ export const am: Record<Key, string> = {
   locatingFailed: "ቦታዎን ማግኘት አልተቻለም። የቦታ መዳረሻን ፈቅደው እንደገና ይሞክሩ።",
   nearNeedsLocation: "በርቀት ለመደርደር የቦታ መዳረሻን ይፍቀዱ።",
 
+  viewDish: "ተመልከት",
   menuSearch: "ምናሌውን ፈልግ",
   noResults: "ከፍለጋዎ ጋር የሚመሳሰል ምግብ የለም።",
   call: "ደውል",

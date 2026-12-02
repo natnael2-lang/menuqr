@@ -20,6 +20,8 @@ export interface Restaurant {
   lng?: number;
   phone?: string;
   currency: string;
+  /** Colour preset for the public menu (see lib/themes.ts). Missing means the default green. */
+  theme?: string;
   categories: Category[];
   status: RestaurantStatus;
   createdAt?: number;

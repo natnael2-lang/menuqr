@@ -10,6 +10,9 @@
   --color-paper: #f3f6f1;
   --color-mist: #dfe7dd;
   --color-muted: #566a5f;
+  /* Used by the public menu, which restaurants can re-colour (see lib/themes.ts). */
+  --color-card: #ffffff;
+  --color-onaccent: #12261e;
 
   --font-display: "Young Serif", "Noto Serif Ethiopic Variable", ui-serif, Georgia, serif;
   --font-sans: "Figtree Variable", "Noto Sans Ethiopic Variable", ui-sans-serif, system-ui,
@@ -50,6 +53,21 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Text that appears when a menu card is opened. */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reveal {
+  animation: reveal 220ms ease-out both;
 }
 
 @keyframes plate-in {

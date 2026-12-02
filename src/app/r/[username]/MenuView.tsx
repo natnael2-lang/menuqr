@@ -1,16 +1,16 @@
 "use client";
 
-import { ChevronDown, MapPin, Phone, Search, X } from "lucide-react";
+import { ChevronDown, MapPin, Phone, Search, UtensilsCrossed, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LangToggle } from "@/components/LangToggle";
 import { Logo } from "@/components/Logo";
-import { Plate } from "@/components/Plate";
 import { buttonClass, TagChip } from "@/components/ui";
 import { am, en } from "@/lib/dictionary";
 import { formatPrice, mapsLink, telUrl } from "@/lib/format";
-import { trackScan } from "@/lib/track";
 import { useT } from "@/lib/i18n";
+import { getTheme, themeStyle } from "@/lib/themes";
+import { trackScan } from "@/lib/track";
 import type { Category, MenuItem, Restaurant } from "@/lib/types";
 
 function haystack(item: MenuItem): string {
@@ -21,7 +21,7 @@ function haystack(item: MenuItem): string {
     .toLowerCase();
 }
 
-interface Group {
+interface Section {
   id: string;
   category: Category | null;
   items: MenuItem[];
@@ -39,301 +39,177 @@ export function MenuView({
   preview?: boolean;
 }) {
   const { t, lang, pick } = useT();
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("all");
+  // Only one card is stretched open at a time.
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // Count this visit unless the owner is previewing their own menu.
   useEffect(() => {
     if (!preview) void trackScan(restaurant.uid, table);
   }, [preview, restaurant.uid, table]);
-  const [q, setQ] = useState("");
-  // The card that is currently stretched open (one at a time).
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [active, setActive] = useState("");
-  const railRef = useRef<HTMLDivElement>(null);
 
-  // Photos only appear when at least one dish has one, so text-only menus stay compact.
+  // Photo area only appears when at least one dish has a photo, so text-only menus stay compact.
   const showPhotos = items.some((i) => i.image);
 
-  const groups = useMemo<Group[]>(() => {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Every category that has dishes, in the restaurant's own order.
+  const tabs = useMemo(() => {
+    const known = new Set(restaurant.categories.map((c) => c.id));
+    const list: { id: string; label: string }[] = restaurant.categories
+      .filter((c) => items.some((i) => i.categoryId === c.id))
+      .map((c) => ({ id: c.id, label: pick(c.name, c.nameAm) }));
+    if (items.some((i) => !known.has(i.categoryId))) list.push({ id: "other", label: t("otherCategory") });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, restaurant.categories, lang]);
+
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Searching looks through the whole menu, whichever pill is selected.
+  const activeCat = words.length > 0 || !tabs.some((x) => x.id === cat) ? "all" : cat;
+
+  const sections = useMemo<Section[]>(() => {
     const matches = (i: MenuItem) => words.every((w) => haystack(i).includes(w));
     const sorted = [...items].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
     const known = new Set(restaurant.categories.map((c) => c.id));
-
-    const result: Group[] = restaurant.categories.map((c) => ({
-      id: c.id,
-      category: c,
-      items: sorted.filter((i) => i.categoryId === c.id && matches(i)),
-    }));
-    result.push({
-      id: "other",
-      category: null,
-      items: sorted.filter((i) => !known.has(i.categoryId) && matches(i)),
-    });
-    return result.filter((g) => g.items.length > 0);
-  }, [items, restaurant.categories, q]);
-
-  const current = active || groups[0]?.id || "";
-
-  useEffect(() => {
-    const els = groups
-      .map((g) => document.getElementById(`cat-${g.id}`))
-      .filter((el): el is HTMLElement => el !== null);
-    if (els.length === 0) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id.replace("cat-", ""));
-      },
-      { rootMargin: "-110px 0px -65% 0px" },
-    );
-    els.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [groups]);
-
-  // Keep the highlighted category chip in view as the page scrolls.
-  useEffect(() => {
-    railRef.current
-      ?.querySelector('[aria-current="true"]')
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [current]);
-
-  function jumpTo(id: string) {
-    setActive(id);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document
-      .getElementById(`cat-${id}`)
-      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }
+    const all: Section[] = [
+      ...restaurant.categories.map((c) => ({
+        id: c.id,
+        category: c,
+        items: sorted.filter((i) => i.categoryId === c.id && matches(i)),
+      })),
+      { id: "other", category: null, items: sorted.filter((i) => !known.has(i.categoryId) && matches(i)) },
+    ];
+    return all.filter((s) => s.items.length > 0 && (activeCat === "all" || s.id === activeCat));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, restaurant.categories, q, activeCat]);
 
   const name = pick(restaurant.name, restaurant.nameAm);
   const about = pick(restaurant.description, restaurant.descriptionAm);
   const price = (n: number) => formatPrice(n, restaurant.currency, lang);
+  // The restaurant's chosen colours: they re-colour everything inside this wrapper.
+  const theme = getTheme(restaurant.theme);
 
-  const searchBox = (
-    <div className="relative w-full sm:w-60 sm:shrink-0">
-      <Search
-        size={17}
-        aria-hidden="true"
-        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
-      />
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={t("menuSearch")}
-        aria-label={t("menuSearch")}
-        className="h-10 w-full rounded-full border border-mist bg-white pl-10 pr-10 text-base placeholder:text-muted/60 focus:border-leaf focus:outline-none"
-      />
-      {q && (
-        <button
-          type="button"
-          onClick={() => setQ("")}
-          aria-label={t("close")}
-          className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-ink/5"
-        >
-          <X size={15} />
-        </button>
-      )}
-    </div>
-  );
+  const pill = (active: boolean) =>
+    `h-10 shrink-0 cursor-pointer rounded-full border px-5 text-sm font-semibold transition-colors ${
+      active ? "border-turmeric bg-turmeric text-onaccent" : "border-ink/15 text-ink hover:bg-card"
+    }`;
 
   return (
-    <div className="min-h-screen bg-paper">
-      <header className="bg-ink text-paper">
-        <div className="mx-auto max-w-6xl px-4 pb-4 pt-3">
-          <div className="flex items-start justify-between gap-3">
-            <h1 className="min-w-0 font-display text-2xl leading-tight sm:text-3xl">{name}</h1>
-            <div className="shrink-0">
-              <LangToggle tone="dark" />
-            </div>
-          </div>
-          {about && <p className="mt-1.5 line-clamp-2 max-w-prose text-sm text-paper/75">{about}</p>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a
-              href={mapsLink(restaurant)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-paper/25 px-3 py-1 text-sm font-semibold hover:bg-paper/10"
-            >
-              <MapPin size={15} aria-hidden="true" />
-              <span className="max-w-[12rem] truncate">{restaurant.location}</span>
-            </a>
-            {restaurant.phone && (
-              <a
-                href={telUrl(restaurant.phone)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-turmeric px-3 py-1 text-sm font-bold text-ink hover:bg-[#ffc44d]"
-              >
-                <Phone size={15} aria-hidden="true" />
-                {t("call")} {restaurant.phone}
-              </a>
-            )}
-            {table && (
-              <span className="inline-flex min-h-9 items-center rounded-full bg-paper/10 px-3 py-1 text-sm font-semibold">
-                {table}
-              </span>
-            )}
-          </div>
+    <div className="min-h-screen bg-paper text-ink" style={themeStyle(theme)}>
+      <div className="mx-auto max-w-6xl px-4 pb-12 pt-4 sm:px-6">
+        <div className="flex justify-end">
+          <LangToggle />
         </div>
-      </header>
 
-      <div className="sticky top-0 z-20 border-b border-mist bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center sm:gap-3">
-          {searchBox}
-          <div ref={railRef} className="-mx-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            {groups.map((g) => {
-              const isCurrent = g.id === current;
-              return (
+        {/* Heading on the left, category pills on the right */}
+        <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <h1 className="font-display text-4xl leading-[1.15] sm:text-5xl">{name}</h1>
+          {tabs.length > 1 && (
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+              <button type="button" aria-pressed={activeCat === "all"} onClick={() => setCat("all")} className={pill(activeCat === "all")}>
+                {t("all")}
+              </button>
+              {tabs.map((x) => (
                 <button
-                  key={g.id}
+                  key={x.id}
                   type="button"
-                  aria-current={isCurrent}
-                  onClick={() => jumpTo(g.id)}
-                  className={`h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-semibold transition-colors ${isCurrent ? "bg-ink text-paper" : "bg-white text-ink hover:bg-ink/5"
-                    }`}
+                  aria-pressed={activeCat === x.id}
+                  onClick={() => setCat(x.id)}
+                  className={pill(activeCat === x.id)}
                 >
-                  {g.category ? pick(g.category.name, g.category.nameAm) : t("otherCategory")}
+                  {x.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+          )}
+        </div>
+
+        {about && <p className="mt-3 max-w-prose text-muted">{about}</p>}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <a
+            href={mapsLink(restaurant)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-ink/15 px-4 py-1.5 text-sm font-semibold hover:bg-card"
+          >
+            <MapPin size={16} aria-hidden="true" />
+            <span className="max-w-[14rem] truncate">{restaurant.location}</span>
+          </a>
+          {restaurant.phone && (
+            <a
+              href={telUrl(restaurant.phone)}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-turmeric px-4 py-1.5 text-sm font-bold text-onaccent hover:brightness-110"
+            >
+              <Phone size={16} aria-hidden="true" />
+              {t("call")} {restaurant.phone}
+            </a>
+          )}
+          {table && (
+            <span className="inline-flex min-h-10 items-center rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper">
+              {table}
+            </span>
+          )}
+          <div className="relative ml-auto w-full sm:w-64">
+            <Search
+              size={17}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted"
+            />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("menuSearch")}
+              aria-label={t("menuSearch")}
+              className="h-10 w-full rounded-full border border-ink/15 bg-transparent pl-10 pr-10 text-base placeholder:text-muted/60 focus:border-turmeric focus:bg-card focus:outline-none"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                aria-label={t("close")}
+                className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-ink/5"
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
         </div>
+
+        <main className="mt-8">
+          {items.length === 0 ? (
+            <p className="py-16 text-center text-muted">{t("menuSettingUp")}</p>
+          ) : sections.length === 0 ? (
+            <p className="py-16 text-center text-muted">{t("noResults")}</p>
+          ) : (
+            sections.map((s) => (
+              <section key={s.id} className="mb-10">
+                {activeCat === "all" && sections.length > 1 && (
+                  <h2 className="mb-4 font-display text-2xl">
+                    {s.category ? pick(s.category.name, s.category.nameAm) : t("otherCategory")}
+                  </h2>
+                )}
+                {/* items-start: only the tapped card grows, its neighbours keep their height. */}
+                <ul className="grid grid-cols-2 items-start gap-3 sm:gap-5 lg:grid-cols-3">
+                  {s.items.map((item) => (
+                    <DishCard
+                      key={item.id}
+                      item={item}
+                      showPhotos={showPhotos}
+                      price={price(item.price)}
+                      isOpen={openId === item.id}
+                      onToggle={() => setOpenId(openId === item.id ? null : item.id)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </main>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 pb-10 pt-4">
-        {items.length === 0 ? (
-          <p className="py-16 text-center text-muted">{t("menuSettingUp")}</p>
-        ) : groups.length === 0 ? (
-          <p className="py-16 text-center text-muted">{t("noResults")}</p>
-        ) : (
-          groups.map((g) => (
-            <section key={g.id} id={`cat-${g.id}`} className="mb-6 scroll-mt-28">
-              <h2 className="mb-2 flex items-baseline gap-2 font-display text-xl">
-                {g.category ? pick(g.category.name, g.category.nameAm) : t("otherCategory")}
-                <span className="text-sm font-normal text-muted">{g.items.length}</span>
-              </h2>
-              {/* items-start: only the tapped card grows; its neighbours keep their height. */}
-              <ul className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {g.items.map((item) => {
-                  const desc = pick(item.description, item.descriptionAm);
-                  const allTags = item.tags ?? [];
-                  const isOpen = expandedId === item.id;
-                  const tags = isOpen ? allTags : allTags.slice(0, 2);
-                  return (
-                    <li key={item.id} className="min-w-0 ">
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => setExpandedId(isOpen ? null : item.id)}
-                        className={`group flex w-full cursor-pointer flex-col rounded-2xl border bg-white  text-left shadow-sm transition-all duration-200 hover:shadow-md ${isOpen ? "border-ink/30 shadow-md" : "border-mist"
-                          } ${item.available ? "" : "opacity-60"}`}
-                      >
-                        {/* Big photo on top, edge to edge inside the card */}
-                        {showPhotos && (
-                          <div className="relative  overflow-hidden rounded-t-xl">
-                            {item.image ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.image}
-                                alt=""
-                                loading="lazy"
-                                className={`aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105 ${item.available ? "" : "grayscale"
-                                  }`}
-                              />
-                            ) : (
-                              <Plate src={undefined} className="mx-auto aspect-[4/3] w-full" />
-                            )}
-                            {/* soft fade so overlays stay readable on any photo */}
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/25 to-transparent"
-                            />
-                            {!item.available && (
-                              <span className="absolute left-2 top-2 rounded-full bg-chili px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
-                                {t("soldOut")}
-                              </span>
-                            )}
-                            {/* tags: top-right corner of the photo */}
-                            {tags.length > 0 && (
-                              <div className="absolute right-2 top-2 flex max-w-[70%] flex-col items-end gap-1">
-                                {tags.map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className="rounded-full bg-white/90 shadow-sm backdrop-blur-sm"
-                                  >
-                                    <TagChip tag={tag} />
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="p-2">
-                          <div className="flex flex-1 flex-col px-1 pb-0.5 w-full">
-                            {/* text-only menus: sold out left, tags right on the same top row */}
-                            {!showPhotos && (!item.available || tags.length > 0) && (
-                              <div className="mb-1.5 flex items-start justify-between gap-1">
-                                {!item.available ? (
-                                  <span className="rounded-full bg-chili/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-chili">
-                                    {t("soldOut")}
-                                  </span>
-                                ) : (
-                                  <span />
-                                )}
-                                <div className="flex flex-wrap justify-end gap-1">
-                                  {tags.map((tag) => (
-                                    <TagChip key={tag} tag={tag} />
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            <h3 className="font-display text-lg font-bold leading-tight ">
-                              <span className={isOpen ? "" : "line-clamp-1"}>{pick(item.name, item.nameAm)}</span>
-                            </h3>
-
-                            {desc && (
-                              <p
-                                className={`mt-1 text-xs leading-snug text-muted ${isOpen ? "whitespace-pre-line" : "line-clamp-2"
-                                  }`}
-                              >
-                                {desc}
-                              </p>
-                            )}
-
-                            {/* Price on the left, round toggle on the right */}
-                            <div className=" flex items-center justify-between gap-2 pt-1.3">
-                              <span
-                                className={`text-xs leading-none ${item.available ? "text-ink" : "text-ink/50 line-through"
-                                  }`}
-                              >
-                                {price(item.price)}
-                              </span>
-                              {desc && (
-                                <span className="flex size-7  shrink-0 items-center justify-center rounded-full bg-turmeric text-ink">
-                                  <ChevronDown
-                                    size={18}
-                                    aria-hidden="true"
-                                    className={`transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                                  />
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))
-        )}
-      </main>
-
-      <footer className="border-t border-mist py-4 text-center text-sm text-muted">
+      <footer className="border-t border-ink/10 py-5 text-center text-sm text-muted">
         <Link href="/explore" className="mr-4 font-semibold hover:text-ink">
           {t("navExplore")}
         </Link>
@@ -342,6 +218,123 @@ export function MenuView({
         </Link>
       </footer>
     </div>
+  );
+}
+
+function DishCard({
+  item,
+  showPhotos,
+  price,
+  isOpen,
+  onToggle,
+}: {
+  item: MenuItem;
+  showPhotos: boolean;
+  price: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const { t, pick } = useT();
+  const desc = pick(item.description, item.descriptionAm);
+  const tags = item.tags ?? [];
+
+  const body = (
+    <>
+      {showPhotos && (
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-mist/60">
+          {item.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={item.image}
+              alt=""
+              loading="lazy"
+              className={`size-full object-cover ${item.available ? "" : "grayscale"}`}
+            />
+          ) : (
+            <span className="flex size-full items-center justify-center bg-turmeric-soft text-[#6b4a00]">
+              <UtensilsCrossed size={36} aria-hidden="true" />
+            </span>
+          )}
+          {!item.available && (
+            <span className="absolute left-2.5 top-2.5 rounded-full bg-chili px-3 py-1 text-xs font-bold text-white shadow-sm">
+              {t("soldOut")}
+            </span>
+          )}
+          {/* While closed, show up to two tags on the photo; all of them appear when opened. */}
+          {!isOpen && tags.length > 0 && (
+            <div className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1">
+              {tags.slice(0, 2).map((tag) => (
+                <span key={tag} className="rounded-full bg-white/95 shadow-sm">
+                  <TagChip tag={tag} />
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="p-3.5 sm:p-5">
+        {/* One line while closed, so every card in a row has the same height. */}
+        <h3 className={`text-base font-bold leading-snug sm:text-[17px] ${isOpen ? "" : "line-clamp-1"}`}>
+          {pick(item.name, item.nameAm)}
+        </h3>
+
+        {isOpen ? (
+          desc && (
+            <p className="reveal mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-muted sm:text-sm">
+              {desc}
+            </p>
+          )
+        ) : (
+          <p className="mt-1.5 h-5 overflow-hidden text-[13px] leading-5 text-muted sm:text-sm">
+            <span className="line-clamp-1">{desc}</span>
+          </p>
+        )}
+
+        {isOpen && tags.length > 0 && (
+          <div className="reveal mt-3 flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <TagChip key={tag} tag={tag} />
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 flex items-center justify-between gap-2 sm:mt-5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={`text-sm font-bold sm:text-base ${item.available ? "" : "text-ink/50 line-through"}`}>
+              {price}
+            </span>
+            {!showPhotos && !item.available && (
+              <span className="rounded-full bg-chili/10 px-2.5 py-0.5 text-xs font-bold text-chili">
+                {t("soldOut")}
+              </span>
+            )}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-2 text-[13px] font-bold sm:text-sm">
+            {isOpen ? t("close") : t("viewDish")}
+            <span className="flex size-6 items-center justify-center rounded-full bg-turmeric text-onaccent">
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={`transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+              />
+            </span>
+          </span>
+        </div>
+      </div>
+    </>
+  );
+
+  const card = `block w-full overflow-hidden rounded-[20px] border bg-card text-left transition-shadow ${
+    isOpen ? "border-ink/25 shadow-md" : "border-ink/10"
+  } ${item.available ? "" : "opacity-70"}`;
+
+  return (
+    <li className="min-w-0">
+      <button type="button" aria-expanded={isOpen} onClick={onToggle} className={`${card} cursor-pointer hover:shadow-md`}>
+        {body}
+      </button>
+    </li>
   );
 }
 
@@ -369,16 +362,14 @@ export function MenuNotFound() {
 export function MenuSkeleton() {
   return (
     <div className="min-h-screen bg-paper" aria-busy="true">
-      <div className="bg-ink">
-        <div className="mx-auto max-w-6xl px-4 pb-4 pt-12">
-          <div className="h-8 w-2/3 animate-pulse rounded-xl bg-paper/15" />
-          <div className="mt-3 h-4 w-1/2 animate-pulse rounded bg-paper/10" />
+      <div className="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
+        <div className="h-12 w-2/3 animate-pulse rounded-xl bg-ink/10" />
+        <div className="mt-4 h-4 w-1/2 animate-pulse rounded bg-ink/5" />
+        <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-64 animate-pulse rounded-[20px] bg-ink/5" />
+          ))}
         </div>
-      </div>
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2.5 px-4 py-6 sm:grid-cols-3 lg:grid-cols-4">
-        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-          <div key={i} className="h-36 animate-pulse rounded-2xl bg-ink/5" />
-        ))}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { Ban, Images, Languages, LayoutGrid, Leaf, QrCode, Search, Store, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
+import { useEffect, useRef, useState } from "react";
 import { InjeraPlate } from "@/components/InjeraPlate";
 import { LangToggle } from "@/components/LangToggle";
 import { Logo } from "@/components/Logo";
@@ -69,6 +70,18 @@ function PhoneMenu() {
 export default function Home() {
   const { t } = useT();
 
+  const heroCta = useRef<HTMLAnchorElement>(null);
+  const [showBar, setShowBar] = useState(false);
+
+  // Show the sticky button only after the hero button has scrolled out of view.
+  useEffect(() => {
+    const el = heroCta.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setShowBar(!entry.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   const steps = [
     { icon: Store, title: t("step1Title"), body: t("step1Body") },
     { icon: UtensilsCrossed, title: t("step2Title"), body: t("step2Body") },
@@ -90,31 +103,35 @@ export default function Home() {
           <Logo light />
           <div className="flex items-center gap-1.5 sm:gap-2">
             <LangToggle tone="dark" />
-            <Link
-              href="/explore"
-              className={buttonClass("ghost", "hidden h-9 px-4 text-sm text-paper hover:bg-paper/10 sm:inline-flex")}
-            >
-              {t("navExplore")}
-            </Link>
-            <Link href="/login" className={buttonClass("darkOutline", "h-9 px-4 text-sm")}>
+            <div className="hidden sm:block">
+              <Link
+                href="/explore"
+                className={buttonClass("ghost", "h-9 whitespace-nowrap px-4 text-sm text-paper hover:bg-paper/10")}
+              >
+                {t("navExplore")}
+              </Link>
+            </div>
+            <Link href="/login" className={buttonClass("darkOutline", "h-9 whitespace-nowrap px-4 text-sm")}>
               {t("login")}
             </Link>
           </div>
         </header>
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 pb-14 pt-6 sm:px-5 md:grid-cols-[1.05fr_1fr] md:pb-28 md:pt-16">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-6 px-4 pb-14 pt-2 sm:px-5 md:grid-cols-[1.05fr_1fr] md:gap-8 md:pb-28 md:pt-16">
           <div className="relative z-10">
             <h1 className="font-display text-[2.35rem] leading-[1.18] md:text-7xl md:leading-[1.1]">
               {t("heroTitle")}
             </h1>
             <p className="mt-5 max-w-xl text-base text-paper/80 md:text-lg">{t("heroSub")}</p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Link href="/register" className={buttonClass("turmeric", "h-12 w-full px-7 sm:w-auto")}>
+              <Link ref={heroCta} href="/register" className={buttonClass("turmeric", "h-12 w-full px-7 sm:w-auto")}>
                 {t("registerCta")}
               </Link>
-              <Link href="/login" className={buttonClass("darkOutline", "h-12 w-full px-7 sm:w-auto")}>
-                {t("login")}
-              </Link>
+              <div className="hidden sm:block">
+                <Link href="/login" className={buttonClass("darkOutline", "h-12 px-7")}>
+                  {t("login")}
+                </Link>
+              </div>
             </div>
           </div>
 
@@ -196,10 +213,16 @@ export default function Home() {
         © {t("footerNote")}
       </footer>
 
-      {/* Phones: keep the main action in reach while scrolling */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-paper/95 p-3 backdrop-blur md:hidden">
+      {/* Phones: appears once the hero button has scrolled out of view */}
+      <div
+        aria-hidden={!showBar}
+        className={`fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-paper/95 p-3 backdrop-blur transition-transform duration-200 md:hidden ${
+          showBar ? "translate-y-0" : "translate-y-full"
+        }`}
+      >
         <Link
           href="/register"
+          tabIndex={showBar ? 0 : -1}
           className={buttonClass("turmeric", "h-12 w-full")}
           style={{ marginBottom: "env(safe-area-inset-bottom)" }}
         >

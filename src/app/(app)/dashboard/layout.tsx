@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -70,8 +69,10 @@ export default function DashboardLayout({
     );
   }
 
+  const status = restaurant.status?.toLowerCase();
+
   // Restaurant awaiting admin approval
-  if (restaurant.status === "pending") {
+  if (status === "pending") {
     return (
       <Notice
         icon={<Clock size={28} aria-hidden="true" />}
@@ -82,7 +83,7 @@ export default function DashboardLayout({
   }
 
   // Restaurant suspended by admin
-  if (restaurant.status === "suspended") {
+  if (status === "suspended") {
     return (
       <Notice
         icon={<Pause size={28} aria-hidden="true" />}
@@ -92,28 +93,43 @@ export default function DashboardLayout({
     );
   }
 
+  const menuHref = `/r/${restaurant.username}?preview=1`;
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-mist bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-5 py-3">
-          <div className="flex min-w-0 items-center gap-4">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center">
             <Logo href="/dashboard" />
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <LangToggle />
 
-            <Link
-              href={`/r/${restaurant.username}?preview=1`}
-              target="_blank"
-              className={buttonClass(
-                "outline",
-                "hidden h-9 px-4 text-sm sm:inline-flex"
-              )}
-            >
-              {t("viewMenu")}
-              <ExternalLink size={15} aria-hidden="true" />
-            </Link>
+            {/* Wide screens: full button. The wrapper does the hiding because
+                buttonClass sets display:inline-flex and would override "hidden". */}
+            <div className="hidden sm:block">
+              <Link
+                href={menuHref}
+                target="_blank"
+                className={buttonClass("outline", "h-9 whitespace-nowrap px-4 text-sm")}
+              >
+                {t("viewMenu")}
+                <ExternalLink size={15} aria-hidden="true" />
+              </Link>
+            </div>
+
+            {/* Phones: icon only */}
+            <div className="sm:hidden">
+              <Link
+                href={menuHref}
+                target="_blank"
+                aria-label={t("viewMenu")}
+                className="flex size-10 items-center justify-center rounded-full text-ink hover:bg-ink/5"
+              >
+                <ExternalLink size={19} aria-hidden="true" />
+              </Link>
+            </div>
 
             <IconButton
               label={t("logout")}
@@ -124,8 +140,8 @@ export default function DashboardLayout({
           </div>
         </div>
 
-        <div className="mx-auto max-w-4xl px-5">
-          <p className="truncate pb-2 pt-3 font-display text-2xl">
+        <div className="mx-auto max-w-4xl px-4 sm:px-5">
+          <p className="truncate pb-2 pt-2 font-display text-2xl">
             {pick(restaurant.name, restaurant.nameAm)}
           </p>
 
@@ -152,7 +168,7 @@ export default function DashboardLayout({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-5 py-8">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-5 sm:py-8">
         {children}
       </main>
     </div>

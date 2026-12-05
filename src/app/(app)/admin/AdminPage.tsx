@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ResetPassword } from "@/components/admin/ResetPassword";
 import { ScanCount } from "@/components/admin/ScanCount";
+import { VisitorStats } from "@/components/admin/VisitorStats";
 import { Button, buttonClass, inputCls, Modal } from "@/components/ui";
 import { db } from "@/lib/firebase";
 import { useT } from "@/lib/i18n";
@@ -20,7 +21,7 @@ const badge: Record<RestaurantStatus, string> = {
   suspended: "bg-chili/10 text-chili",
 };
 
-export default function AdminRestaurantsPage() {
+export default function AdminPage() {
   const { t, lang, pick } = useT();
   const [rows, setRows] = useState<Restaurant[] | null>(null);
   const [filter, setFilter] = useState<Filter>("pending");
@@ -72,6 +73,10 @@ export default function AdminRestaurantsPage() {
   return (
     <div>
       <h1 className="font-display text-3xl">{t("navRestaurants")}</h1>
+
+      <div className="mt-6">
+        <VisitorStats />
+      </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">

@@ -1,36 +1,34 @@
-
 "use client";
 
 import {
-  onAuthStateChanged,
-  signOut,
-  type User,
-} from "firebase/auth";
-
-import {
-  doc,
-  getDoc,
-  onSnapshot,
-} from "firebase/firestore";
-
-import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
 
-import { auth, db } from "./firebase";
 import type { Restaurant } from "./types";
 
+export interface SessionUser {
+  uid: string;
+  username: string;
+  role: "admin" | "restaurant";
+}
+
 interface AuthState {
-  user: User | null;
+  user: SessionUser | null;
   restaurant: Restaurant | null;
   isAdmin: boolean;
   loading: boolean;
   authError: string | null;
 }
+
+type AuthValue = AuthState & {
+  /** Re-reads the session from the server (call after login, register or saving settings). */
+  refresh: () => Promise<void>;
+};
 
 const initial: AuthState = {
   user: null,
@@ -40,148 +38,57 @@ const initial: AuthState = {
   authError: null,
 };
 
-const AuthContext = createContext<AuthState>(initial);
+const AuthContext = createContext<AuthValue>({ ...initial, refresh: async () => {} });
 
-export function AuthProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+const POLL_MS = 30_000;
+
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(initial);
 
-  useEffect(() => {
-    let active = true;
-    let requestId = 0;
-    let stopRestaurant: (() => void) | undefined;
-
-    const stopAuth = onAuthStateChanged(auth(), async (user) => {
-      const currentRequest = ++requestId;
-
-      stopRestaurant?.();
-      stopRestaurant = undefined;
-
-      if (!user) {
-        if (!active) return;
-
-        setState({
-          user: null,
-          restaurant: null,
-          isAdmin: false,
-          loading: false,
-          authError: null,
-        });
-        return;
-      }
-
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!res.ok) throw new Error("bad status");
+      const data = (await res.json()) as { user: SessionUser | null; restaurant: Restaurant | null };
       setState({
-        user,
-        restaurant: null,
-        isAdmin: false,
-        loading: true,
+        user: data.user,
+        restaurant: data.restaurant,
+        isAdmin: data.user?.role === "admin",
+        loading: false,
         authError: null,
       });
-
-      try {
-        const adminRef = doc(db(), "admins", user.uid);
-        const adminSnap = await getDoc(adminRef);
-
-        console.log("ADMIN CHECK:", {
-          uid: user.uid,
-          documentExists: adminSnap.exists(),
-          adminData: adminSnap.data(),
-        });
-
-        if (!active || currentRequest !== requestId) return;
-
-        // A document in the admins collection identifies an administrator.
-        if (adminSnap.exists()) {
-          setState({
-            user,
-            restaurant: null,
-            isAdmin: true,
-            loading: false,
-            authError: null,
-          });
-
-          return;
-        }
-
-        // No admin document: check the restaurant account.
-        stopRestaurant = onSnapshot(
-          doc(db(), "restaurants", user.uid),
-
-          (restaurantSnap) => {
-            if (!active || currentRequest !== requestId) return;
-
-            const restaurant = restaurantSnap.exists()
-              ? ({
-                  ...restaurantSnap.data(),
-                  uid: user.uid,
-                } as Restaurant)
-              : null;
-
-            console.log("RESTAURANT CHECK:", {
-              uid: user.uid,
-              documentExists: restaurantSnap.exists(),
-              restaurantData: restaurantSnap.data(),
-            });
-
-            setState({
-              user,
-              restaurant,
-              isAdmin: false,
-              loading: false,
-              authError: null,
-            });
-          },
-
-          (error) => {
-            console.error("RESTAURANT FIRESTORE ERROR:", error);
-
-            if (!active || currentRequest !== requestId) return;
-
-            setState({
-              user,
-              restaurant: null,
-              isAdmin: false,
-              loading: false,
-              authError: error.message,
-            });
-          }
-        );
-      } catch (error) {
-        console.error("ADMIN VERIFICATION ERROR:", error);
-
-        if (!active || currentRequest !== requestId) return;
-
-        setState({
-          user,
-          restaurant: null,
-          isAdmin: false,
-          loading: false,
-          authError:
-            error instanceof Error
-              ? error.message
-              : "Unable to verify your account.",
-        });
-      }
-    });
-
-    return () => {
-      active = false;
-      requestId++;
-      stopAuth();
-      stopRestaurant?.();
-    };
+    } catch {
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        authError: "Unable to verify your account.",
+      }));
+    }
   }, []);
 
-  return (
-    <AuthContext.Provider value={state}>
-      {children}
-    </AuthContext.Provider>
-  );
+  useEffect(() => {
+    void refresh();
+
+    // Replaces the old live listener: pick up approval/suspension changes
+    // while the tab is open, and when the person comes back to it.
+    const id = setInterval(() => void refresh(), POLL_MS);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refresh]);
+
+  return <AuthContext.Provider value={{ ...state, refresh }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);
 
-export const logout = () => signOut(auth());
+export async function logout() {
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } finally {
+    window.location.href = "/login";
+  }
+}

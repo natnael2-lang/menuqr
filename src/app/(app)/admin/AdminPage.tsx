@@ -1,14 +1,12 @@
 "use client";
 
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { ExternalLink, KeyRound, MapPin, Phone, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ResetPassword } from "@/components/admin/ResetPassword";
 import { ScanCount } from "@/components/admin/ScanCount";
 import { VisitorStats } from "@/components/admin/VisitorStats";
 import { Button, buttonClass, inputCls, Modal } from "@/components/ui";
-import { db } from "@/lib/firebase";
 import { useT } from "@/lib/i18n";
 import type { Restaurant, RestaurantStatus } from "@/lib/types";
 
@@ -21,23 +19,32 @@ const badge: Record<RestaurantStatus, string> = {
   suspended: "bg-chili/10 text-chili",
 };
 
-export default function AdminPage() {
+const POLL_MS = 20_000;
+
+export default function AdminRestaurantsPage() {
   const { t, lang, pick } = useT();
   const [rows, setRows] = useState<Restaurant[] | null>(null);
   const [filter, setFilter] = useState<Filter>("pending");
   const [q, setQ] = useState("");
   const [resetFor, setResetFor] = useState<Restaurant | null>(null);
 
-  useEffect(
-    () =>
-      onSnapshot(
-        collection(db(), "restaurants"),
-        (snap) =>
-          setRows(snap.docs.map((d) => ({ ...(d.data() as Omit<Restaurant, "uid">), uid: d.id }) as Restaurant)),
-        () => setRows([]),
-      ),
-    [],
-  );
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/restaurants", { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      const data = (await res.json()) as { restaurants: Restaurant[] };
+      setRows(data.restaurants);
+    } catch {
+      setRows((prev) => prev ?? []);
+    }
+  }, []);
+
+  // Replaces the old live listener with a short poll.
+  useEffect(() => {
+    void load();
+    const id = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(id);
+  }, [load]);
 
   const counts = useMemo(() => {
     const c = { pending: 0, approved: 0, suspended: 0, all: rows?.length ?? 0 };
@@ -58,8 +65,20 @@ export default function AdminPage() {
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   }, [rows, filter, q]);
 
-  const setStatus = (r: Restaurant, status: RestaurantStatus) =>
-    updateDoc(doc(db(), "restaurants", r.uid), { status });
+  async function setStatus(r: Restaurant, status: RestaurantStatus) {
+    // Show the change immediately, then confirm with the server.
+    setRows((prev) => prev?.map((x) => (x.uid === r.uid ? { ...x, status } : x)) ?? prev);
+    try {
+      const res = await fetch(`/api/admin/restaurants/${r.uid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error();
+    } finally {
+      await load();
+    }
+  }
 
   const filterLabel = (f: Filter) =>
     f === "all"

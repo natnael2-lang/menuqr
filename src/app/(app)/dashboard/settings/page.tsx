@@ -1,20 +1,17 @@
 "use client";
 
-import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { LocationField, type Coords } from "@/components/LocationField";
-import { ThemePicker } from "@/components/ThemePicker";
 import { Button, ErrorNote, Field, inputCls, textareaCls } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
 import type { Key } from "@/lib/dictionary";
-import { db } from "@/lib/firebase";
 import { CURRENCIES } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { getTheme } from "@/lib/themes";
 import type { Restaurant } from "@/lib/types";
 
 function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
   const { t } = useT();
+  const { refresh } = useAuth();
   const [f, setF] = useState({
     name: restaurant.name,
     nameAm: restaurant.nameAm ?? "",
@@ -29,7 +26,6 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
       ? { lat: restaurant.lat, lng: restaurant.lng }
       : null,
   );
-  const [theme, setTheme] = useState(getTheme(restaurant.theme).id);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<Key | null>(null);
@@ -47,18 +43,24 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
     if (!f.name.trim() || !f.description.trim() || !f.location.trim()) return setError("errRequired");
     setBusy(true);
     try {
-      await updateDoc(doc(db(), "restaurants", restaurant.uid), {
-        name: f.name.trim(),
-        nameAm: f.nameAm.trim(),
-        description: f.description.trim(),
-        descriptionAm: f.descriptionAm.trim(),
-        location: f.location.trim(),
-        lat: coords ? coords.lat : deleteField(),
-        lng: coords ? coords.lng : deleteField(),
-        phone: f.phone.trim(),
-        currency: f.currency,
-        theme,
+      const res = await fetch("/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: f.name.trim(),
+          nameAm: f.nameAm.trim(),
+          description: f.description.trim(),
+          descriptionAm: f.descriptionAm.trim(),
+          location: f.location.trim(),
+          // null tells the server to remove the saved coordinates
+          lat: coords ? coords.lat : null,
+          lng: coords ? coords.lng : null,
+          phone: f.phone.trim(),
+          currency: f.currency,
+        }),
       });
+      if (!res.ok) throw new Error();
+      await refresh();
       setSaved(true);
     } catch {
       setError("errGeneric");
@@ -109,14 +111,6 @@ function SettingsForm({ restaurant }: { restaurant: Restaurant }) {
           </select>
         </Field>
       </div>
-
-      <ThemePicker
-        value={theme}
-        onChange={(id) => {
-          setSaved(false);
-          setTheme(id as typeof theme);
-        }}
-      />
 
       {error && <ErrorNote>{t(error)}</ErrorNote>}
       <div className="flex items-center gap-4">

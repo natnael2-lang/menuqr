@@ -1,18 +1,15 @@
 "use client";
 
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, getDoc, writeBatch } from "firebase/firestore";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { AuthShell } from "@/components/AuthShell";
 import { LocationField, type Coords } from "@/components/LocationField";
 import { Button, ErrorNote, Field, inputCls, textareaCls } from "@/components/ui";
+import { useAuth } from "@/lib/auth-context";
 import type { Key } from "@/lib/dictionary";
-import { auth, db, usernameToEmail } from "@/lib/firebase";
 import { CURRENCIES, RESERVED_USERNAMES, USERNAME_RE } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { DEFAULT_CATEGORIES } from "@/lib/types";
 
 const empty = {
   name: "",
@@ -30,6 +27,7 @@ type Form = typeof empty;
 export default function RegisterPage() {
   const { t } = useT();
   const router = useRouter();
+  const { refresh } = useAuth();
   const [f, setF] = useState<Form>(empty);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [error, setError] = useState<Key | null>(null);
@@ -51,46 +49,26 @@ export default function RegisterPage() {
 
     setBusy(true);
     try {
-      const taken = await getDoc(doc(db(), "usernames", username));
-      if (taken.exists()) {
-        setError("errUsernameTaken");
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...f,
+          username,
+          ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: Key };
+
+      if (!res.ok) {
+        setError(data.error ?? "errGeneric");
         return;
       }
 
-      const cred = await createUserWithEmailAndPassword(auth(), usernameToEmail(username), f.password);
-      try {
-        const batch = writeBatch(db());
-        batch.set(doc(db(), "usernames", username), { uid: cred.user.uid });
-        batch.set(doc(db(), "restaurants", cred.user.uid), {
-          username,
-          name: f.name.trim(),
-          nameAm: f.nameAm.trim(),
-          description: f.description.trim(),
-          descriptionAm: f.descriptionAm.trim(),
-          location: f.location.trim(),
-          ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
-          phone: f.phone.trim(),
-          currency: f.currency,
-          categories: DEFAULT_CATEGORIES,
-          status: "pending",
-          createdAt: Date.now(),
-        });
-        await batch.commit();
-      } catch (err) {
-        // Don't leave a login behind that has no restaurant attached.
-        await cred.user.delete().catch(() => {});
-        throw err;
-      }
+      await refresh();
       router.replace("/dashboard");
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      setError(
-        code === "auth/email-already-in-use"
-          ? "errUsernameTaken"
-          : code === "auth/weak-password"
-            ? "errPassword"
-            : "errGeneric",
-      );
+    } catch {
+      setError("errGeneric");
     } finally {
       setBusy(false);
     }

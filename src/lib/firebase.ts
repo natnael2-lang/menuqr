@@ -17,7 +17,7 @@ export const usernameToEmail = (username: string) =>
   `${username.trim().toLowerCase()}@${USERNAME_DOMAIN}`;
 
 export function siteUrl(): string {
-  const configured = config.NEXT_PUBLIC_SITE_URL;
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
   if (configured) return configured.replace(/\/$/, "");
   return typeof window !== "undefined" ? window.location.origin : "";
 }

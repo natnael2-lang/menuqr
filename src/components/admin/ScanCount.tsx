@@ -1,25 +1,28 @@
 "use client";
 
-import { collection, onSnapshot } from "firebase/firestore";
 import { BarChart3 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/firebase";
 import { useT } from "@/lib/i18n";
 
-/** Live total of all scans for one restaurant, shown inline. Admin only (see firestore.rules). */
-export function ScanCount({ uid }: { uid: string }) {
+export function ScanCount({ uid, total: given }: { uid?: string; total?: number | null }) {
   const { t } = useT();
-  const [total, setTotal] = useState<number | null>(null);
+  const [fetched, setFetched] = useState<number | null>(null);
 
-  useEffect(
-    () =>
-      onSnapshot(
-        collection(db(), "restaurants", uid, "scans"),
-        (snap) => setTotal(snap.docs.reduce((sum, d) => sum + (Number(d.data().scans) || 0), 0)),
-        () => setTotal(0),
-      ),
-    [uid],
-  );
+  useEffect(() => {
+    if (given !== undefined || !uid) return;
+    let alive = true;
+    fetch(`/api/scans?uid=${uid}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { rows: [] }))
+      .then((d: { rows: { scans?: number }[] }) => {
+        if (alive) setFetched(d.rows.reduce((sum, r) => sum + (Number(r.scans) || 0), 0));
+      })
+      .catch(() => alive && setFetched(0));
+    return () => {
+      alive = false;
+    };
+  }, [uid, given]);
+
+  const total = given !== undefined ? given : fetched;
 
   return (
     <span className="inline-flex items-center gap-1.5 font-semibold text-ink">

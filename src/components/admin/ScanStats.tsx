@@ -1,10 +1,8 @@
 "use client";
 
-import { collection, onSnapshot } from "firebase/firestore";
-import { useEffect, useState } from "react";
-import { db } from "@/lib/firebase";
 import { useT } from "@/lib/i18n";
 import type { Restaurant } from "@/lib/types";
+import { usePoll } from "@/lib/use-poll";
 
 interface Row {
   id: string;
@@ -15,21 +13,12 @@ interface Row {
 
 export function ScanStats({ restaurant }: { restaurant: Restaurant }) {
   const { t } = useT();
-  const [rows, setRows] = useState<Row[] | null>(null);
-
-  useEffect(
-    () =>
-      onSnapshot(
-        collection(db(), "restaurants", restaurant.uid, "scans"),
-        (snap) => setRows(snap.docs.map((d) => ({ ...(d.data() as Omit<Row, "id">), id: d.id }))),
-        () => setRows([]),
-      ),
-    [restaurant.uid],
-  );
+  const { data } = usePoll<{ rows: Row[] }>(`/api/scans?uid=${restaurant.uid}`, 30_000);
+  const rows = data?.rows ?? null;
 
   if (rows === null) return <p className="py-6 text-center text-muted">{t("loading")}</p>;
 
-  const total = rows.reduce((sum, r) => sum + r.scans, 0);
+  const total = rows.reduce((sum, r) => sum + (Number(r.scans) || 0), 0);
   const ranking = [...rows].sort((a, b) => b.scans - a.scans);
 
   return (

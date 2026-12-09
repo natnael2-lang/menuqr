@@ -1,10 +1,9 @@
 "use client";
 
-import { doc, updateDoc } from "firebase/firestore";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, ErrorNote, IconButton, inputCls } from "@/components/ui";
-import { db } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 import { useT } from "@/lib/i18n";
 import type { Category, Restaurant } from "@/lib/types";
 
@@ -18,6 +17,7 @@ export function CategoryManager({
   onClose: () => void;
 }) {
   const { t } = useT();
+  const { refresh } = useAuth();
   const [cats, setCats] = useState<Category[]>(restaurant.categories);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -48,7 +48,15 @@ export function CategoryManager({
           name: c.name.trim() || (c.nameAm ?? "").trim(),
           nameAm: (c.nameAm ?? "").trim(),
         }));
-      await updateDoc(doc(db(), "restaurants", restaurant.uid), { categories: clean });
+      const res = await fetch("/api/restaurant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categories: clean }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      // The page used to update live from Firestore; now reload the session so the new
+      // categories appear straight away.
+      await refresh();
       onClose();
     } catch {
       setFailed(true);

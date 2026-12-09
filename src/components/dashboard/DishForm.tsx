@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { Images, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plate } from "@/components/Plate";
@@ -58,6 +58,7 @@ export function DishForm({
     setBusyKey("libraryFetching");
     setBusy(true);
     try {
+      // Library photos are public to read, so the browser can still fetch the full-size one.
       const snap = await getDoc(doc(db(), "foodImages", entry.id));
       setImage(snap.exists() ? (snap.data().image as string) : entry.thumb);
       setLibraryId(entry.id);
@@ -103,9 +104,15 @@ export function DishForm({
         available,
         createdAt: item?.createdAt ?? Date.now(),
       };
-      const menu = collection(db(), "restaurants", restaurant.uid, "menu");
-      if (item) await setDoc(doc(menu, item.id), data);
-      else await addDoc(menu, data);
+
+      // The server checks your login, that your restaurant is approved, and that any new
+      // photo comes from the library.
+      const res = await fetch(item ? `/api/menu/${item.id}` : "/api/menu", {
+        method: item ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(String(res.status));
       onClose();
     } catch {
       setError("errGeneric");

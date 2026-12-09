@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, onSnapshot, orderBy, query, writeBatch } from "firebase/firestore";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { LibraryForm } from "@/components/admin/LibraryForm";
@@ -17,6 +17,7 @@ export default function AdminLibraryPage() {
   const [editing, setEditing] = useState<FoodLibraryItem | "new" | null>(null);
   const [q, setQ] = useState("");
 
+  // Reading the library is public, so the live listener still works. Writes go through the API.
   useEffect(
     () =>
       onSnapshot(
@@ -34,11 +35,13 @@ export default function AdminLibraryPage() {
 
   async function remove(item: FoodLibraryItem) {
     if (!confirm(t("libConfirmDelete"))) return;
-    const batch = writeBatch(db());
-    batch.delete(doc(db(), "foodLibrary", item.id));
-    batch.delete(doc(db(), "foodImages", item.id));
-    await batch.commit();
-    invalidateLibrary();
+    try {
+      const res = await fetch(`/api/admin/library/${item.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      invalidateLibrary();
+    } catch {
+      alert(t("errGeneric"));
+    }
   }
 
   return (

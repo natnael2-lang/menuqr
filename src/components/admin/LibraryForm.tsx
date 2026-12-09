@@ -1,12 +1,10 @@
 "use client";
 
-import { collection, doc, writeBatch } from "firebase/firestore";
 import { ImagePlus } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Plate } from "@/components/Plate";
 import { Button, ErrorNote, Field, inputCls, textareaCls } from "@/components/ui";
 import type { Key } from "@/lib/dictionary";
-import { db } from "@/lib/firebase";
 import { useT } from "@/lib/i18n";
 import { makeLibraryImages } from "@/lib/image";
 import { invalidateLibrary } from "@/lib/library";
@@ -49,20 +47,27 @@ export function LibraryForm({ entry, onClose }: { entry?: FoodLibraryItem; onClo
 
     setBusy(true);
     try {
-      const id = entry?.id ?? doc(collection(db(), "foodLibrary")).id;
-      const batch = writeBatch(db());
-      batch.set(doc(db(), "foodLibrary", id), {
-        name: finalName,
-        nameAm: nameAm.trim(),
-        description: description.trim(),
-        descriptionAm: descriptionAm.trim(),
-        category,
-        tags,
-        thumb: images?.thumb ?? entry?.thumb ?? "",
-        createdAt: entry?.createdAt ?? Date.now(),
+      // The server writes foodLibrary (thumbnail + details) and, if a new photo was picked,
+      // foodImages (full size). Without an id it creates a new entry.
+      const res = await fetch("/api/admin/library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: entry?.id,
+          item: {
+            name: finalName,
+            nameAm: nameAm.trim(),
+            description: description.trim(),
+            descriptionAm: descriptionAm.trim(),
+            category,
+            tags,
+            thumb: images?.thumb ?? entry?.thumb ?? "",
+            createdAt: entry?.createdAt ?? Date.now(),
+          },
+          ...(images ? { full: { image: images.image } } : {}),
+        }),
       });
-      if (images) batch.set(doc(db(), "foodImages", id), { image: images.image });
-      await batch.commit();
+      if (!res.ok) throw new Error(String(res.status));
       invalidateLibrary();
       onClose();
     } catch {

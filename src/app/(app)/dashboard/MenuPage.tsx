@@ -1,21 +1,10 @@
-
 "use client";
 
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  updateDoc,
-} from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -23,13 +12,7 @@ import { CategoryManager } from "@/components/dashboard/CategoryManager";
 import { DishForm } from "@/components/dashboard/DishForm";
 import { Plate } from "@/components/Plate";
 
-import {
-  Button,
-  IconButton,
-  Modal,
-  Switch,
-  TagChip,
-} from "@/components/ui";
+import { Button, IconButton, Modal, Switch, TagChip } from "@/components/ui";
 
 import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
@@ -38,16 +21,19 @@ import { useT } from "@/lib/i18n";
 
 import type { MenuItem } from "@/lib/types";
 
+/** Dish changes go through the API, which checks the login session. */
+async function menuApi(path: string, init: RequestInit) {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+}
+
 export default function MenuPage() {
   const router = useRouter();
 
-  const {
-    user,
-    restaurant,
-    isAdmin,
-    loading,
-    authError,
-  } = useAuth();
+  const { user, restaurant, isAdmin, loading, authError } = useAuth();
 
   const { t, lang, pick } = useT();
 
@@ -55,9 +41,7 @@ export default function MenuPage() {
 
   const [items, setItems] = useState<MenuItem[] | null>(null);
 
-  const [editing, setEditing] = useState<MenuItem | "new" | null>(
-    null
-  );
+  const [editing, setEditing] = useState<MenuItem | "new" | null>(null);
 
   const [categoriesOpen, setCategoriesOpen] = useState(false);
 
@@ -94,21 +78,12 @@ export default function MenuPage() {
     }
 
     if (restaurant.status !== "approved") {
-      console.error(
-        "Unexpected restaurant status:",
-        restaurant.status
-      );
+      console.error("Unexpected restaurant status:", restaurant.status);
     }
-  }, [
-    loading,
-    authError,
-    user,
-    isAdmin,
-    restaurant,
-    router,
-  ]);
+  }, [loading, authError, user, isAdmin, restaurant, router]);
 
-  // Listen for menu changes in Firestore
+  // Listen for menu changes. Reading a menu is public, so this still works without Firebase Auth;
+  // changes made through the API show up here live.
   useEffect(() => {
     if (
       loading ||
@@ -126,12 +101,7 @@ export default function MenuPage() {
     setItems(null);
     setError(null);
 
-    const menuRef = collection(
-      db(),
-      "restaurants",
-      uid,
-      "menu"
-    );
+    const menuRef = collection(db(), "restaurants", uid, "menu");
 
     const unsubscribe = onSnapshot(
       menuRef,
@@ -148,37 +118,21 @@ export default function MenuPage() {
         console.error("Menu loading error:", err);
 
         setItems([]);
-        setError(
-          "Unable to load menu. Please check your connection or permissions."
-        );
-      }
+        setError("Unable to load menu. Please check your connection or permissions.");
+      },
     );
 
     return () => unsubscribe();
-  }, [
-    loading,
-    authError,
-    user,
-    isAdmin,
-    restaurant,
-    uid,
-  ]);
+  }, [loading, authError, user, isAdmin, restaurant, uid]);
 
   // Organize dishes by category
   const groups = useMemo(() => {
     if (!restaurant || !items) return [];
 
     const byCat = (id: string) =>
-      items
-        .filter((item) => item.categoryId === id)
-        .sort(
-          (a, b) =>
-            (a.createdAt ?? 0) - (b.createdAt ?? 0)
-        );
+      items.filter((item) => item.categoryId === id).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
-    const known = new Set(
-      restaurant.categories.map((category) => category.id)
-    );
+    const known = new Set(restaurant.categories.map((category) => category.id));
 
     const result = restaurant.categories.map((category) => ({
       id: category.id,
@@ -186,9 +140,7 @@ export default function MenuPage() {
       items: byCat(category.id),
     }));
 
-    const orphans = items.filter(
-      (item) => !known.has(item.categoryId)
-    );
+    const orphans = items.filter((item) => !known.has(item.categoryId));
 
     if (orphans.length > 0) {
       result.push({
@@ -198,37 +150,23 @@ export default function MenuPage() {
       });
     }
 
-    return result.filter(
-      (group) => group.items.length > 0
-    );
+    return result.filter((group) => group.items.length > 0);
   }, [restaurant, items, lang, pick, t]);
 
   // Authentication loading
   if (loading) {
-    return (
-      <div className="py-16 text-center text-muted">
-        Checking your account...
-      </div>
-    );
+    return <div className="py-16 text-center text-muted">Checking your account...</div>;
   }
 
   // Authentication verification error
   if (authError) {
     return (
       <div className="mx-auto mt-12 max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-        <h2 className="font-semibold text-red-700">
-          Authentication error
-        </h2>
+        <h2 className="font-semibold text-red-700">Authentication error</h2>
 
-        <p className="mt-2 text-sm text-red-600">
-          {authError}
-        </p>
+        <p className="mt-2 text-sm text-red-600">{authError}</p>
 
-        <Button
-          variant="outline"
-          className="mt-4"
-          onClick={() => window.location.reload()}
-        >
+        <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
           Retry
         </Button>
       </div>
@@ -236,39 +174,19 @@ export default function MenuPage() {
   }
 
   // Unauthenticated, admin, or non-approved restaurant
-  if (
-    !user ||
-    isAdmin ||
-    !restaurant ||
-    restaurant.status !== "approved"
-  ) {
-    return (
-      <div className="py-16 text-center text-muted">
-        Redirecting...
-      </div>
-    );
+  if (!user || isAdmin || !restaurant || restaurant.status !== "approved") {
+    return <div className="py-16 text-center text-muted">Redirecting...</div>;
   }
 
-  const usedIds = new Set(
-    (items ?? []).map((item) => item.categoryId)
-  );
-
-  const itemRef = (id: string) =>
-    doc(db(), "restaurants", uid!, "menu", id);
+  const usedIds = new Set((items ?? []).map((item) => item.categoryId));
 
   // Display menu loading errors
   if (error) {
     return (
       <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-        <p className="font-semibold text-red-700">
-          {error}
-        </p>
+        <p className="font-semibold text-red-700">{error}</p>
 
-        <Button
-          variant="outline"
-          className="mt-4"
-          onClick={() => window.location.reload()}
-        >
+        <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
           Retry
         </Button>
       </div>
@@ -280,29 +198,17 @@ export default function MenuPage() {
       {/* Menu heading */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl">
-            {t("menuTitle")}
-          </h1>
+          <h1 className="font-display text-3xl">{t("menuTitle")}</h1>
 
-          {items !== null && (
-            <p className="mt-1 text-muted">
-              {t("dishCount", { n: items.length })}
-            </p>
-          )}
+          {items !== null && <p className="mt-1 text-muted">{t("dishCount", { n: items.length })}</p>}
         </div>
 
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setCategoriesOpen(true)}
-          >
+          <Button variant="outline" onClick={() => setCategoriesOpen(true)}>
             {t("manageCategories")}
           </Button>
 
-          <Button
-            variant="turmeric"
-            onClick={() => setEditing("new")}
-          >
+          <Button variant="turmeric" onClick={() => setEditing("new")}>
             <Plus size={18} aria-hidden="true" />
             {t("addDish")}
           </Button>
@@ -311,21 +217,13 @@ export default function MenuPage() {
 
       {/* Loading */}
       {items === null ? (
-        <p className="mt-16 text-center text-muted">
-          {t("loading")}
-        </p>
+        <p className="mt-16 text-center text-muted">{t("loading")}</p>
       ) : items.length === 0 ? (
         /* Empty menu */
         <div className="mt-12 rounded-3xl border-2 border-dashed border-mist px-6 py-16 text-center">
-          <p className="mx-auto max-w-sm text-muted">
-            {t("emptyMenu")}
-          </p>
+          <p className="mx-auto max-w-sm text-muted">{t("emptyMenu")}</p>
 
-          <Button
-            variant="turmeric"
-            className="mt-6"
-            onClick={() => setEditing("new")}
-          >
+          <Button variant="turmeric" className="mt-6" onClick={() => setEditing("new")}>
             <Plus size={18} aria-hidden="true" />
             {t("addDish")}
           </Button>
@@ -335,9 +233,7 @@ export default function MenuPage() {
         <div className="mt-8 space-y-10">
           {groups.map((group) => (
             <section key={group.id}>
-              <h2 className="mb-3 font-display text-xl">
-                {group.title}
-              </h2>
+              <h2 className="mb-3 font-display text-xl">{group.title}</h2>
 
               <ul className="space-y-3">
                 {group.items.map((item) => (
@@ -347,31 +243,19 @@ export default function MenuPage() {
                       item.available ? "" : "opacity-70"
                     }`}
                   >
-                    <Plate
-                      src={item.image || undefined}
-                      className="size-16"
-                    />
+                    <Plate src={item.image || undefined} className="size-16" />
 
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">
-                        {pick(item.name, item.nameAm)}
-                      </p>
+                      <p className="truncate font-semibold">{pick(item.name, item.nameAm)}</p>
 
                       <p className="text-sm font-semibold text-leaf">
-                        {formatPrice(
-                          item.price,
-                          restaurant.currency,
-                          lang
-                        )}
+                        {formatPrice(item.price, restaurant.currency, lang)}
                       </p>
 
                       {item.tags?.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {item.tags.map((tag) => (
-                            <TagChip
-                              key={tag}
-                              tag={tag}
-                            />
+                            <TagChip key={tag} tag={tag} />
                           ))}
                         </div>
                       )}
@@ -380,59 +264,38 @@ export default function MenuPage() {
                     <div className="flex shrink-0 items-center gap-1">
                       <Switch
                         checked={item.available}
-                        label={
-                          item.available
-                            ? t("available")
-                            : t("soldOut")
-                        }
+                        label={item.available ? t("available") : t("soldOut")}
                         onChange={async (next) => {
                           try {
-                            await updateDoc(
-                              itemRef(item.id),
-                              { available: next }
-                            );
+                            await menuApi(`/api/menu/${item.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify({ available: next }),
+                            });
                           } catch (err) {
-                            console.error(
-                              "Availability update failed:",
-                              err
-                            );
+                            console.error("Availability update failed:", err);
 
-                            alert(
-                              "Could not update dish availability."
-                            );
+                            alert("Could not update dish availability.");
                           }
                         }}
                       />
 
-                      <IconButton
-                        label={t("edit")}
-                        onClick={() => setEditing(item)}
-                      >
+                      <IconButton label={t("edit")} onClick={() => setEditing(item)}>
                         <Pencil size={18} />
                       </IconButton>
 
                       <IconButton
                         label={t("delete")}
                         onClick={async () => {
-                          if (
-                            !confirm(t("confirmDeleteDish"))
-                          ) {
+                          if (!confirm(t("confirmDeleteDish"))) {
                             return;
                           }
 
                           try {
-                            await deleteDoc(
-                              itemRef(item.id)
-                            );
+                            await menuApi(`/api/menu/${item.id}`, { method: "DELETE" });
                           } catch (err) {
-                            console.error(
-                              "Dish deletion failed:",
-                              err
-                            );
+                            console.error("Dish deletion failed:", err);
 
-                            alert(
-                              "Could not delete this dish."
-                            );
+                            alert("Could not delete this dish.");
                           }
                         }}
                       >
@@ -451,36 +314,20 @@ export default function MenuPage() {
       <Modal
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title={
-          editing && editing !== "new"
-            ? t("editDish")
-            : t("addDish")
-        }
+        title={editing && editing !== "new" ? t("editDish") : t("addDish")}
       >
         {editing !== null && (
           <DishForm
             restaurant={restaurant}
-            item={
-              editing === "new"
-                ? undefined
-                : editing
-            }
+            item={editing === "new" ? undefined : editing}
             onClose={() => setEditing(null)}
           />
         )}
       </Modal>
 
       {/* Category manager */}
-      <Modal
-        open={categoriesOpen}
-        onClose={() => setCategoriesOpen(false)}
-        title={t("categories")}
-      >
-        <CategoryManager
-          restaurant={restaurant}
-          usedIds={usedIds}
-          onClose={() => setCategoriesOpen(false)}
-        />
+      <Modal open={categoriesOpen} onClose={() => setCategoriesOpen(false)} title={t("categories")}>
+        <CategoryManager restaurant={restaurant} usedIds={usedIds} onClose={() => setCategoriesOpen(false)} />
       </Modal>
     </div>
   );
